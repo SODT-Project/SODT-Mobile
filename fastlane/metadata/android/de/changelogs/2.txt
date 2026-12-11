@@ -1,0 +1,3 @@
+Fehlerbehebungen:
+- SODT-Mobile zeigt nun zuverlässig bei initialer Verbindung alle aktuellen Clients an.
+- Fehler in der PEM-PublicKey Validierung behoben.

@@ -1,0 +1,3 @@
+Some minor fixes:
+- SODT-Mobile displays connected clients on discovery correcly
+- Fixed error with pem public key validation.
