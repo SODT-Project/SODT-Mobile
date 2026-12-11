@@ -52,26 +52,36 @@ class SodtReceiver (
      * @param dataPacket The received data packet as a ByteArray.
      */
     override fun onDataReceived(dataPacket: ByteArray) {
-        val sourceId: UByte = dataPacket[1].toUByte()
-        val nonceAndTag = dataPacket.slice(SodtConstants.ID_SIZE until SodtConstants.HEADER_SIZE_WITHOUT_CONTENT_LENGTH)
+        try {
+            val sourceId: UByte = dataPacket[1].toUByte()
+            val nonceAndTag = dataPacket.slice(SodtConstants.ID_SIZE until SodtConstants.HEADER_SIZE_WITHOUT_CONTENT_LENGTH)
 
-        // check if nonce and tag are all zeros => message is unencrypted
-        val decryptedMessage: ByteArray? =
-        if (nonceAndTag.all { it == 0.toByte() }) {
-             dataPacket.slice(SodtConstants.HEADER_SIZE_WITHOUT_CONTENT_LENGTH until dataPacket.size).toByteArray()
-        }
-        else{
-             encryptionManager.decryptAesGcm(sourceId, dataPacket)
-        }
+            // check if nonce and tag are all zeros => message is unencrypted
+            val decryptedMessage: ByteArray? =
+            if (nonceAndTag.all { it == 0.toByte() }) {
+                 dataPacket.slice(SodtConstants.HEADER_SIZE_WITHOUT_CONTENT_LENGTH until dataPacket.size).toByteArray()
+            }
+            else{
+                if (Globals.clientID == 0.toUByte()){
+                    LogsActivity.addErrorLog(logTag, "ClientID is 0, not ready for encryption yet")
+                    null
+                }
+                else {
+                    encryptionManager.decryptAesGcm(sourceId, dataPacket)
+                }
+            }
 
-        if (decryptedMessage == null) {
-            LogsActivity.addErrorLog(logTag, "Decryption failed for source ID: $sourceId")
-            return
+            if (decryptedMessage == null) {
+                LogsActivity.addErrorLog(logTag, "Decryption failed for source ID: $sourceId")
+                return
+            }
+            // the first two bytes are the size of the message
+            val size = bytesToUShort(decryptedMessage[0], decryptedMessage[1])
+            // get message from decrypted packet
+            val finalDecryptedMessage = decryptedMessage.slice(SodtConstants.CONTENT_LENGTH_SIZE until  (SodtConstants.CONTENT_LENGTH_SIZE + size.toInt())).toByteArray()
+            convertPacket(sourceId, finalDecryptedMessage)
+        } catch (e: Exception) {
+            LogsActivity.addErrorLog(logTag, "Error processing received data packet: ${e.message}")
         }
-        // the first two bytes are the size of the message
-        val size = bytesToUShort(decryptedMessage[0], decryptedMessage[1])
-        // get message from decrypted packet
-        val finalDecryptedMessage = decryptedMessage.slice(SodtConstants.CONTENT_LENGTH_SIZE until  (SodtConstants.CONTENT_LENGTH_SIZE + size.toInt())).toByteArray()
-        convertPacket(sourceId, finalDecryptedMessage)
     }
 }

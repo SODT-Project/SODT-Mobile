@@ -266,4 +266,13 @@ ${Base64.encodeToString(serverIdentityKeyPair.public.encoded, Base64.NO_WRAP)}
             managerA.verifySignature(serverCertPem, invalidDiscoveryPayload),
         )
     }
+
+    @Test
+    fun generateAndStoreAesSessionKeyFromKeyExchange_withInvalidBase64_doesNotCrash() {
+        val clientBId: UByte = 3u
+        managerA.createEcdhKeyPair(clientBId)
+        // Pass invalid base-64 string
+        managerA.generateAndStoreAesSessionKeyFromKeyExchange(clientBId, "not-valid-base64!!!")
+        assertFalse(managerA.hasClientSessionKeyFor(clientBId))
+    }
 }

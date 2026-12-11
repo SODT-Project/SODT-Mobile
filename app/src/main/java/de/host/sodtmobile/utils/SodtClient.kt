@@ -308,6 +308,9 @@ open class SodtClient(
         Globals.clientID = dataPacket.id
         LogsActivity.addLog(logTag,"Your client ID is ${dataPacket.id}")
         startPinging() // start the pinging coroutine to the server to ensure connection is still alive
+
+        // hardcoded receive client list, because automatically server sent client list is received before sessionkey is stored
+        sendEncryptedAesPacket(SodtConstants.SERVER_ID, SodtPackets.ClientListPayload(code = 100, clients = null))
     }
 
     /**
@@ -502,7 +505,12 @@ open class SodtClient(
             return
         }
         // write data
-        val dataBytes = Base64.decode(dataPacket.data, Base64.NO_WRAP)
+        val dataBytes = try {
+            Base64.decode(dataPacket.data, Base64.NO_WRAP)
+        } catch (e: Exception) {
+            LogsActivity.addErrorLog(logTag, "Failed to decode base64 file data for UUID ${dataPacket.uuid}: ${e.message}")
+            return
+        }
         FileOutputStream(file.fileDescriptor).channel.use { channel ->
             channel.position(dataPacket.position)
             channel.write(ByteBuffer.wrap(dataBytes))

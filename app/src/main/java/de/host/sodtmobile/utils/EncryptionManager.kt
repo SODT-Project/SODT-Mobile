@@ -137,24 +137,38 @@ class EncryptionManager {
      * @param base64otherPublicKey The base64 encoded public key of the other client.
      * @return The raw shared secret byte array.
      */
-    private fun deriveSharedSecretFromBase64Key(remoteId: UByte, base64otherPublicKey: String): ByteArray {
+    private fun deriveSharedSecretFromBase64Key(remoteId: UByte, base64otherPublicKey: String): ByteArray? {
         // get matching key pair from generator
         val ecdhKeyPair = ecdhSessionKeyGenerators[remoteId]
         requireNotNull(ecdhKeyPair){"ECDH key pair not found for client ID: $remoteId."}
         // get otherPublicKey keyBytes
-        val keyBytes = Base64.decode(base64otherPublicKey, Base64.NO_WRAP)
+        val keyBytes = try {
+            Base64.decode(base64otherPublicKey, Base64.NO_WRAP)
+        } catch (e: Exception) {
+            Log.e(logTag, "Failed to decode base64 other public key for client $remoteId", e)
+            return null
+        }
         // Convert to ECDH public key
-        val keySpec = X509EncodedKeySpec(keyBytes)
         val keyFactory = KeyFactory.getInstance("EC").apply {
             ECGenParameterSpec(ecCurve)
         }
-        val remotePublicKey: PublicKey = keyFactory.generatePublic(keySpec)
+        val remotePublicKey: PublicKey = try {
+            val keySpec = X509EncodedKeySpec(keyBytes)
+            keyFactory.generatePublic(keySpec)
+        } catch (e: Exception) {
+            Log.e(logTag, "Failed to generate public key from bytes for client $remoteId", e)
+            return null
+        }
         // generate shared secret
-        val keyAgreement = KeyAgreement.getInstance("ECDH")
-        keyAgreement.init(ecdhKeyPair.private)
-        keyAgreement.doPhase(remotePublicKey, true)
-
-        return keyAgreement.generateSecret() // raw shared secret
+        return try {
+            val keyAgreement = KeyAgreement.getInstance("ECDH")
+            keyAgreement.init(ecdhKeyPair.private)
+            keyAgreement.doPhase(remotePublicKey, true)
+            keyAgreement.generateSecret() // raw shared secret
+        } catch (e: Exception) {
+            Log.e(logTag, "Failed to generate shared secret for client $remoteId", e)
+            null
+        }
     }
 
     /**
@@ -177,10 +191,16 @@ class EncryptionManager {
      * @param otherKeyBase64 The base64 encoded public key of the other client.
      */
     fun generateAndStoreAesSessionKeyFromKeyExchange(remoteId: UByte, otherKeyBase64: String) {
-        val sharedSecret = deriveSharedSecretFromBase64Key(remoteId, otherKeyBase64)
+        val sharedSecret = deriveSharedSecretFromBase64Key(remoteId, otherKeyBase64) ?: run {
+            Log.e(logTag, "Failed to generate AES session key: shared secret derivation failed for $remoteId")
+            return
+        }
         val aesSessionKey = deriveAesKeyFromSharedSecret(sharedSecret)
         storeSessionKey(remoteId, aesSessionKey)
-        sharedPhraseMap[remoteId] = getSharedPhrase(remoteId, otherKeyBase64)
+        val sharedPhrase = getSharedPhrase(remoteId, otherKeyBase64)
+        if (sharedPhrase != null) {
+            sharedPhraseMap[remoteId] = sharedPhrase
+        }
     }
 
     /**
@@ -246,8 +266,8 @@ class EncryptionManager {
      * @param otherKeyBase64 The base64 encoded public key of the other client.
      * @return The derived shared phrase in hex format "XX-XX-XX-XX-XX"
      */
-    private fun getSharedPhrase(remoteId: UByte, otherKeyBase64: String): String {
-        val sharedSecret = deriveSharedSecretFromBase64Key(remoteId, otherKeyBase64)
+    private fun getSharedPhrase(remoteId: UByte, otherKeyBase64: String): String? {
+        val sharedSecret = deriveSharedSecretFromBase64Key(remoteId, otherKeyBase64) ?: return null
         val sha256 = MessageDigest.getInstance("SHA-256")
         val derivedKey = sha256.digest(sharedSecret) // 32-byte key
         val keyInHex = derivedKey.joinToString("") { "%02X".format(it) }
@@ -267,14 +287,24 @@ class EncryptionManager {
              .replace("\\s".toRegex(), "") // Removes \n, \r, and spaces
 
          // 2. Base64 decode the resulting string
-         val encoded = Base64.decode(publicKeyPem, Base64.DEFAULT)
+         val encoded = try {
+             Base64.decode(publicKeyPem, Base64.DEFAULT)
+         } catch (e: Exception) {
+             Log.e(logTag, "Failed to decode PEM public key", e)
+             return null
+         }
 
          // 3. Create a KeySpec and generate the Public Key using KeyFactory
          val keySpec = X509EncodedKeySpec(encoded)
          // Note: Use "EC" because your C# code uses ECDsa.Create
          val keyFactory = KeyFactory.getInstance("EC")
 
-         return keyFactory.generatePublic(keySpec)
+         return try {
+             keyFactory.generatePublic(keySpec)
+         } catch (e: Exception) {
+             Log.e(logTag, "Failed to generate public key from PEM", e)
+             null
+         }
     }
 
     /**
