@@ -1,0 +1,2 @@
+Update:
+- Verschlüsselungsstandard des ECDH auf nistP384 aktualisiert.

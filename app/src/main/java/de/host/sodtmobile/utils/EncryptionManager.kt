@@ -33,7 +33,7 @@ import javax.crypto.spec.SecretKeySpec
 class EncryptionManager {
 
     private val logTag = "EncryptionManager"
-    private val ecCurve = "secp256r1"
+    private val ecCurve = "secp384r1"
     private val aesAlgorithm = "AES/Gcm/NoPadding"
 
     /**
